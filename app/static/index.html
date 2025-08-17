@@ -1,0 +1,118 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <title>Older Friends - Demo</title>
+    <style>
+      body { font-family: Arial, sans-serif; max-width: 800px; margin: 2rem auto; }
+      textarea { width:100%; height:80px }
+      .section { border:1px solid #eee; padding:1rem; margin-bottom:1rem }
+    </style>
+  </head>
+  <body>
+    <h1>Older Friends - Demo</h1>
+
+    <div class="section">
+  <h2>友伴聊天</h2>
+  <label>API Key (可选，填入后页面将附带 Authorization header)</label>
+  <input id="api_key" type="text" style="width:100%" placeholder="Bearer ..." value="Bearer dev-local-key-123" />
+  <textarea id="chat_input">你好，我想聊会儿天。</textarea>
+  <button onclick="sendChat()">发送</button>
+  <pre id="chat_out"></pre>
+    </div>
+
+    <div class="section">
+      <h2>多轮记忆引导（图片+多轮对话）</h2>
+      <input type="file" id="mem_img_multi" accept="image/*" />
+      <input type="text" id="mem_hint_multi" placeholder="输入提示，例如：老照片、猫" />
+      <input type="text" id="mem_session" placeholder="Session ID（可选）" />
+      <button onclick="sendMemoryMulti()">开始引导</button>
+      <div id="mem_dialogue"></div>
+      <textarea id="mem_user_reply" placeholder="您的回复"></textarea>
+      <button onclick="continueMemoryMulti()">继续对话</button>
+      <pre id="mem_out_multi"></pre>
+    </div>
+
+    <div class="section">
+      <h2>故事讲述</h2>
+      <input type="text" id="story_theme" placeholder="主题，例如：家庭" />
+      <input type="number" id="story_length" value="200" />
+      <button onclick="sendStory()">生成</button>
+      <pre id="story_out"></pre>
+    </div>
+
+    <script>
+      const base = '';
+      function _authHeaders(){
+        const k = document.getElementById('api_key').value || '';
+        const headers = {};
+        if(k) headers['Authorization'] = k.startsWith('Bearer') ? k : ('Bearer ' + k);
+        return headers;
+      }
+
+      async function sendChat(){
+        const text = document.getElementById('chat_input').value;
+        const headers = Object.assign({'Content-Type':'application/json'}, _authHeaders());
+        const res = await fetch(base + '/api/v1/ai/friend-chat', {method:'POST', headers:headers, body: JSON.stringify({message:text})});
+        const j = await res.json();
+        document.getElementById('chat_out').innerText = JSON.stringify(j, null, 2);
+      }
+      // 多轮记忆引导
+      let memHistory = [];
+      let memSession = '';
+      async function sendMemoryMulti(){
+        const f = document.getElementById('mem_img_multi').files[0];
+        const hint = document.getElementById('mem_hint_multi').value;
+        memSession = document.getElementById('mem_session').value || ('sess_' + Date.now());
+        memHistory = [];
+        const form = new FormData();
+        if(f) form.append('file', f);
+        form.append('hint', hint);
+        form.append('session_id', memSession);
+        form.append('history', JSON.stringify(memHistory));
+        const headers = _authHeaders();
+        const res = await fetch(base + '/api/v1/ai/memory-guide-multi', {method:'POST', headers:headers, body: form});
+        const j = await res.json();
+        document.getElementById('mem_out_multi').innerText = JSON.stringify(j, null, 2);
+        updateMemoryDialogue(j);
+        // 记录系统引导语
+        memHistory.push({user: hint, system: j.guidance});
+      }
+      function updateMemoryDialogue(j){
+        let html = '';
+        if(j.context){
+          j.context.forEach((item, idx) => {
+            html += `<div><b>用户:</b> ${item.user || ''}<br><b>系统:</b> ${item.system || ''}</div>`;
+          });
+        }
+        if(j.guidance){
+          html += `<div style='color:blue'><b>系统引导:</b> ${j.guidance}</div>`;
+        }
+        document.getElementById('mem_dialogue').innerHTML = html;
+      }
+      async function continueMemoryMulti(){
+        const userReply = document.getElementById('mem_user_reply').value;
+        if(!userReply) return;
+        memHistory.push({user: userReply, system: null});
+        const form = new FormData();
+        form.append('session_id', memSession);
+        form.append('history', JSON.stringify(memHistory));
+        const headers = _authHeaders();
+        const res = await fetch(base + '/api/v1/ai/memory-guide-multi', {method:'POST', headers:headers, body: form});
+        const j = await res.json();
+        document.getElementById('mem_out_multi').innerText = JSON.stringify(j, null, 2);
+        updateMemoryDialogue(j);
+        // 记录系统引导语
+        memHistory[memHistory.length-1].system = j.guidance;
+      }
+      async function sendStory(){
+        const theme = document.getElementById('story_theme').value;
+        const length = parseInt(document.getElementById('story_length').value||200);
+        const headers = Object.assign({'Content-Type':'application/json'}, _authHeaders());
+        const res = await fetch(base + '/api/v1/ai/story/generate', {method:'POST', headers:headers, body: JSON.stringify({theme, length})});
+        const j = await res.json();
+        document.getElementById('story_out').innerText = JSON.stringify(j, null, 2);
+      }
+    </script>
+  </body>
+</html>

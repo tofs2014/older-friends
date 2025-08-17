@@ -1,0 +1,16 @@
+/.venv/
+/.env
+/__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.Python
+/build/
+/dist/
+/.eggs/
+*.egg-info/
+/.env.local
+/.vscode/
+/venv/
+.DS_Store
+uploads/
